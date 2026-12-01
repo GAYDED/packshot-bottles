@@ -705,6 +705,27 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   const NO_CROP_ANGLES = ["high", "steep", "topstand"];
   const cropFor = (size, angle) => size === "large" && !NO_CROP_ANGLES.includes(angle);
   // where a freely placed flat-lay bottle sits in the frame and which edges cut it (frame height = 1)
+  function flatFreeLayout(f) {
+    const [fa, fb] = S.format.split(":").map(Number), a = fa / fb;
+    const L = f.len * Math.max(a, 1), t0 = f.a * Math.PI / 180, dir = [Math.sin(t0), -Math.cos(t0)];
+    const c = [f.x * a, f.y], base = [c[0] - dir[0] * L / 2, c[1] - dir[1] * L / 2];
+    const at = t => [base[0] + dir[0] * L * t, base[1] + dir[1] * L * t];   // t: 0 = base, 1 = top of the cap
+    const edgeOf = q => q[1] < 0 ? "top" : q[1] > 1 ? "bottom" : q[0] < 0 ? "left" : q[0] > a ? "right" : null;
+    let tmin = null, tmax = null;
+    for (let i = 0; i <= 200; i++) { const t = i / 200; if (!edgeOf(at(t))) { if (tmin === null) tmin = t; tmax = t; } }
+    const part = t => t < 0.08 ? "base" : t < 0.2 ? "lower body below the label" : t < 0.55 ? "label area" : t < 0.63 ? "upper body above the label" : t < 0.8 ? "shoulders" : t < 0.9 ? "neck" : "cap";
+    const hz = f.x < 0.38 ? "left third" : f.x > 0.62 ? "right third" : "center";
+    const vz = f.y < 0.38 ? "upper part" : f.y > 0.62 ? "lower part" : "middle";
+    const lines = [];
+    if (tmin === null) return { visible: false, lines: ["The bottle is almost entirely outside the frame; only a sliver of it is visible."], hz, vz, cutEdges: [] };
+    lines.push(`${hz === "center" && vz === "middle" ? "The bottle lies in the middle of the frame" : `The bottle is NOT centered: it lies in the ${hz} of the frame, in its ${vz}`}, with its cap pointing toward the ${capWord(f.a)}.`);
+    const cutEdges = [];
+    if (tmin > 0.02) { const e = edgeOf(at(Math.max(0, tmin - 0.01))); cutEdges.push(e); lines.push(part(tmin) === "base" ? `The ${e} edge of the frame just clips the very bottom of the base.` : `The ${e} edge of the frame cuts across the bottle's ${part(tmin)}: everything from there down to the base is outside the frame and not visible (about ${Math.round(tmin * 100)}% of the bottle's length is cut off).`); }
+    if (tmax < 0.98) { const e = edgeOf(at(Math.min(1, tmax + 0.01))); cutEdges.push(e); lines.push(part(tmax) === "cap" ? `The ${e} edge of the frame just clips the top of the cap.` : `The ${e} edge of the frame cuts across the bottle's ${part(tmax)}: everything from there up to the cap is outside the frame (about ${Math.round((1 - tmax) * 100)}% of the bottle's length).`); }
+    if (hz !== "center") lines.push(`The ${hz === "left third" ? "right" : "left"} side of the frame is empty surface.`);
+    else if (vz !== "middle") lines.push(`The ${vz === "upper part" ? "lower" : "upper"} part of the frame is empty surface.`);
+    return { visible: true, lines, hz, vz, cutEdges: [...new Set(cutEdges)] };
+  }
   function flatFreeGeom(f) {
     const [fa, fb] = S.format.split(":").map(Number), a = fa / fb;
     const L = f.len * Math.max(a, 1), w = L / ratioOf() / 2;
@@ -736,6 +757,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       if (E.rot === "tilt") { E.rot = "front"; notes.push("«С наклоном» в свободной раскладке не нужен: угол бутылки задаётся кнопками поворота в превью."); }
       const g = flatFreeGeom(E.flatFree);
       E.crop = g.cut.length > 0;
+      if (!S.scheme && V3) notes.push("Совет: для свободной раскладки приложите 3D-схему ракурса. Модель точнее повторит положение и обрез.");
       if (g.centerOut) notes.push("Центр бутылки за пределами кадра: в кадре останется лишь её край.");
       else if (g.labelOut) notes.push("Этикетка почти целиком уходит за край кадра. Если она должна читаться, сдвиньте бутылку.");
     }
@@ -1224,7 +1246,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       $("saveRow").hidden = true;
       toast(assetId || !signedIn ? "Бутылка сохранена в библиотеку" : "Сохранено: размеры и превью. Оригинал храните у себя");
     } catch (e) {
-      showStatus("warn", e && e.code === "quota_exceeded" ? "Библиотека переполнена. Удалите ненужные бутылки и попробуйте снова." : (signedIn ? "Не удалось сохранить. Проверьте, что вы вошли в аккаунт, и попробуйте ещё раз." : "Не удалось сохранить: браузер не дал место для библиотеки. Освободите место или выйдите из режима инкогнито."));
+      showStatus("warn", e && e.code === "quota_exceeded" ? "Библиотека переполнена. Удалите ненужные бутылки и попробуйте снова." : (signedIn ? "Не удалось сохранить. Проверьте, что вы вошли в аккаунт, и попробуйте ещё раз." + (e && e.message ? ` Причина: ${e.message}` : "") : "Не удалось сохранить: браузер не дал место для библиотеки. Освободите место или выйдите из режима инкогнито."));
     }
     btn.disabled = false; btn.textContent = "Сохранить"; render(false);
   });
@@ -1674,6 +1696,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       if (reangled) vp += `
 ${img1} only shows what the product looks like. Do not copy its frontal camera angle: re-render the bottle from the viewpoint described here.`;
       sec.push(["VIEWPOINT (most important)", vp]);
+      if (E.flatFree) sec.push(["LAYOUT (important, keep exactly)", flatFreeLayout(E.flatFree).lines.join(" ")]);
       if (schemeOn()) sec.push(["LAYOUT GUIDE", `Image 2 is a simplified grey 3D layout sketch of this exact viewpoint. Match its camera angle, perspective, the bottle's pose, position and size in the frame as closely as possible. Ignore its grey colors, materials, lighting, background and simplified bottle shape; the real bottle comes from ${img1}.`]);
     }
 
@@ -1813,7 +1836,15 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
     if (S.c.single) rules.push("Only one bottle in the frame; no duplicates and no other brands.");
     sec.push(["RESTRICTIONS", rules.map(x => "- " + x).join("\n")]);
 
-    if (reangled && E.angle !== "eye") sec.push(["FINAL CHECK", `The result must clearly read as a shot from ${VIEW[E.angle].short}, not as a frontal eye-level product shot.`]);
+    if (reangled && E.angle !== "eye") {
+      let fc = `The result must clearly read as a shot from ${VIEW[E.angle].short}, not as a frontal eye-level product shot.`;
+      if (E.flatFree && !exact) {
+        const lay = flatFreeLayout(E.flatFree);
+        if (lay.hz !== "center" || lay.vz !== "middle") fc += ` The bottle is not centered: it lies in the ${lay.hz}${lay.vz !== "middle" ? `, ${lay.vz}` : ""} of the frame.`;
+        if (lay.cutEdges.length) fc += ` It is cut off by the ${listJoin(lay.cutEdges)} edge${lay.cutEdges.length > 1 ? "s" : ""} exactly as described, not shown whole.`;
+      }
+      sec.push(["FINAL CHECK", fc]);
+    }
 
     sec.push(["STYLE", fromRef("style")
       ? `Match the photographic style and color grading of ${refRange}, while keeping true-to-life glass refraction, accurate liquid color and a natural photographic look, no CGI or illustration feel.`

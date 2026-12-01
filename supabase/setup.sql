@@ -61,3 +61,6 @@ drop policy if exists "own bottle files" on storage.objects;
 create policy "own bottle files" on storage.objects for all to authenticated
   using (bucket_id = 'bottles' and (storage.foldername(name))[1] = auth.uid()::text)
   with check (bucket_id = 'bottles' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Newer Supabase projects do not grant table access to signed-in users by default.
+grant select, insert, update, delete on public.bottles, public.presets, public.user_state to authenticated;
