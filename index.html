@@ -253,11 +253,11 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid va
 .frame.ff-on.dragging { cursor: grabbing; }
 
 .ref-use { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.info-btn { border: 0; background: none; padding: 4px 0; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
-.info-btn[aria-expanded="true"] { text-decoration-style: solid; }
-.footnote { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--bg); border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.55; display: flex; flex-direction: column; gap: 6px; }
-.footnote ul { margin: 0; padding-left: 18px; }
-.footnote p { margin: 0; }
+.ref-use { position: relative; }
+.info-dot { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--muted); background: var(--surface); color: var(--muted); font: italic 600 12px/1 Georgia, "Times New Roman", serif; cursor: pointer; display: inline-grid; place-items: center; padding: 0; flex: none; }
+.info-dot:hover, .info-dot[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.popover { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; width: min(320px, calc(100vw - 48px)); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(0,0,0,.18); font-size: 13px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; }
+.popover p { margin: 0; }
 
 /* presets */
 .preset-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -514,20 +514,11 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
               <button data-v="lens">Оптика</button>
               <button data-v="props">Реквизит</button>
             </div>
-            <button type="button" class="info-btn" id="envInfoBtn" aria-expanded="false" aria-controls="envInfo">Что входит в «Окружение»?</button>
-          </div>
-          <div class="footnote" id="envInfo" hidden>
-            <b>Окружение — это место и декорация кадра:</b>
-            <ul>
-              <li>помещение или локация: бар, кухня, мастерская, улица;</li>
-              <li>фон за бутылкой: стена, интерьер, пейзаж;</li>
-              <li>поверхность, на которой стоит бутылка: стол, стойка, камень;</li>
-              <li>материалы и фактуры: дерево, мрамор, кожа, ткань, металл;</li>
-              <li>архитектура и крупная мебель: стены, окна, диван, полки;</li>
-              <li>общая цветовая палитра места.</li>
-            </ul>
-            <p><b>Не входит:</b> предметы рядом с бутылкой, которые можно переставить, — бокалы, лёд, поднос, фрукты. Это «Реквизит». Свет и оптика выбираются отдельными кнопками.</p>
-            <p class="fine">«Оптика» — это угол обзора (широкий или длиннофокусный вид), перспективные искажения, глубина резкости и боке, дистанция до бутылки. Высота и наклон камеры по-прежнему задаются в шаге «Камера».</p>
+            <button type="button" class="info-dot" id="envInfoBtn" aria-expanded="false" aria-controls="envInfo" aria-label="Что входит в «Окружение» и «Оптику»">i</button>
+            <div class="popover" id="envInfo" role="dialog" aria-label="Пояснение" hidden>
+              <p><b>Окружение</b> — место и декорация: локация, фон, поверхность под бутылкой, материалы и палитра. Предметы рядом с бутылкой сюда не входят, это «Реквизит».</p>
+              <p><b>Оптика</b> — угол обзора, глубина резкости и боке. Ракурс задаётся в шаге «Камера».</p>
+            </div>
           </div>
           <label class="check exact" id="exactBox"><input type="checkbox" id="exact"><span>Точное копирование сцены<small>Сцена повторяется один в один, вместо товара с референса появляется ваша бутылка в том же положении и повороте. Композиция, поворот, камера, свет и реквизит берутся из референса. Свой бокал можно добавить в «Реквизите».</small></span></label>
           <label class="check" id="glassSwapBox" hidden><input type="checkbox" id="glassSwap"><span>Заменить бокал с референса на мой<small>Все бокалы с референса, даже если их несколько, заменяются на ваш бокал из «Реквизита», каждый на своём месте. Если на референсе бокалов нет, ваш бокал всё равно появится рядом с бутылкой.</small></span></label>
@@ -895,10 +886,10 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   $("scenePresets").innerHTML = PRESETS.map(([n], i) => `<button data-i="${i}">${n}</button>`).join("");
   $("scenePresets").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.sceneText = PRESETS[+b.dataset.i][1]; $("sceneText").value = S.sceneText; render(); });
   $("sceneText").addEventListener("input", e => { S.sceneText = e.target.value; render(false); });
-  $("envInfoBtn").addEventListener("click", e => {
-    const open = $("envInfo").hidden;
-    $("envInfo").hidden = !open; e.currentTarget.setAttribute("aria-expanded", String(open));
-  });
+  const setInfo = open => { $("envInfo").hidden = !open; $("envInfoBtn").setAttribute("aria-expanded", String(open)); };
+  $("envInfoBtn").addEventListener("click", e => { e.stopPropagation(); setInfo($("envInfo").hidden); });
+  document.addEventListener("click", e => { if (!$("envInfo").hidden && !e.target.closest("#envInfo")) setInfo(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("envInfo").hidden) setInfo(false); });
 
   $("resetBtn").addEventListener("click", () => { S = structuredClone(DEFAULTS); $("sceneText").value = ""; render(); toast("Настройки сброшены"); });
 
