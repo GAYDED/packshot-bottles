@@ -718,10 +718,14 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     const vz = f.y < 0.38 ? "upper part" : f.y > 0.62 ? "lower part" : "middle";
     const lines = [];
     if (tmin === null) return { visible: false, lines: ["The bottle is almost entirely outside the frame; only a sliver of it is visible."], hz, vz, cutEdges: [] };
-    lines.push(`${hz === "center" && vz === "middle" ? "The bottle lies in the middle of the frame" : `The bottle is NOT centered: it lies in the ${hz} of the frame, in its ${vz}`}, with its cap pointing toward the ${capWord(f.a)}.`);
+    const where = hz === "center" && vz === "middle" ? "The bottle lies in the middle of the frame"
+      : hz === "center" ? `The bottle is NOT centered vertically: it lies in the ${vz} of the frame, horizontally centered`
+      : vz === "middle" ? `The bottle is NOT centered: it lies in the ${hz} of the frame, vertically centered`
+      : `The bottle is NOT centered: it lies in the ${hz} of the frame, in its ${vz}`;
+    lines.push(`${where}, with its cap pointing toward the ${capWord(f.a)}.`);
     const cutEdges = [];
-    if (tmin > 0.02) { const e = edgeOf(at(Math.max(0, tmin - 0.01))); cutEdges.push(e); lines.push(part(tmin) === "base" ? `The ${e} edge of the frame just clips the very bottom of the base.` : `The ${e} edge of the frame cuts across the bottle's ${part(tmin)}: everything from there down to the base is outside the frame and not visible (about ${Math.round(tmin * 100)}% of the bottle's length is cut off).`); }
-    if (tmax < 0.98) { const e = edgeOf(at(Math.min(1, tmax + 0.01))); cutEdges.push(e); lines.push(part(tmax) === "cap" ? `The ${e} edge of the frame just clips the top of the cap.` : `The ${e} edge of the frame cuts across the bottle's ${part(tmax)}: everything from there up to the cap is outside the frame (about ${Math.round((1 - tmax) * 100)}% of the bottle's length).`); }
+    if (tmin > 0.02) { const e = edgeOf(at(Math.max(0, tmin - 0.01))); cutEdges.push(e); lines.push(part(tmin) === "base" ? `The ${e} edge of the frame just clips the very bottom of the base.` : `The ${e} edge of the frame cuts across the bottle's ${part(tmin)}: everything from that line toward the base is outside the frame and not visible (about ${Math.round(tmin * 100)}% of the bottle's length is cut off).`); }
+    if (tmax < 0.98) { const e = edgeOf(at(Math.min(1, tmax + 0.01))); cutEdges.push(e); lines.push(part(tmax) === "cap" ? `The ${e} edge of the frame just clips the top of the cap.` : `The ${e} edge of the frame cuts across the bottle's ${part(tmax)}: everything from that line toward the cap is outside the frame (about ${Math.round((1 - tmax) * 100)}% of the bottle's length).`); }
     if (hz !== "center") lines.push(`The ${hz === "left third" ? "right" : "left"} side of the frame is empty surface.`);
     else if (vz !== "middle") lines.push(`The ${vz === "upper part" ? "lower" : "upper"} part of the frame is empty surface.`);
     return { visible: true, lines, hz, vz, cutEdges: [...new Set(cutEdges)] };
