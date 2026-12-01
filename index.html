@@ -514,10 +514,12 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
               <button data-v="lens">Оптика</button>
               <button data-v="props">Реквизит</button>
             </div>
-            <button type="button" class="info-dot" id="envInfoBtn" aria-expanded="false" aria-controls="envInfo" aria-label="Что входит в «Окружение» и «Оптику»">i</button>
+            <button type="button" class="info-dot" id="envInfoBtn" aria-expanded="false" aria-controls="envInfo" aria-label="Что берётся из референса: свет, окружение, оптика, реквизит">i</button>
             <div class="popover" id="envInfo" role="dialog" aria-label="Пояснение" hidden>
-              <p><b>Окружение</b> — место и декорация: локация, фон, поверхность под бутылкой, материалы и палитра. Предметы рядом с бутылкой сюда не входят, это «Реквизит».</p>
+              <p><b>Свет</b> — направление, мягкость, цветовая температура и контраст света.</p>
+              <p><b>Окружение</b> — место и декорация: локация, фон, поверхность под бутылкой, материалы и палитра.</p>
               <p><b>Оптика</b> — угол обзора, глубина резкости и боке. Ракурс задаётся в шаге «Камера».</p>
+              <p><b>Реквизит</b> — предметы рядом с бутылкой и их расстановка: бокалы, лёд, поднос, фрукты.</p>
             </div>
           </div>
           <label class="check exact" id="exactBox"><input type="checkbox" id="exact"><span>Точное копирование сцены<small>Сцена повторяется один в один, вместо товара с референса появляется ваша бутылка в том же положении и повороте. Композиция, поворот, камера, свет и реквизит берутся из референса. Свой бокал можно добавить в «Реквизите».</small></span></label>
