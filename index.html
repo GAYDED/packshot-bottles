@@ -222,12 +222,19 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid va
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .card { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; display: flex; flex-direction: column; background: var(--bg); }
 .card.current { border-color: var(--accent); }
-.card .ph { height: 150px; background: var(--sunken); display: grid; place-items: center; }
-.card .ph img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.card .ph { aspect-ratio: 4 / 5; width: 100%; border: 0; padding: 14px; cursor: zoom-in; display: grid; place-items: center; background: radial-gradient(circle at 50% 38%, var(--surface), var(--sunken) 78%); }
+.card .ph img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 8px 10px rgba(0,0,0,.16)); transition: transform .2s ease; }
+.card .ph:hover img, .card .ph:focus-visible img { transform: scale(1.04); }
+.card .ph .noimg { color: var(--muted); font-size: 12px; }
+.lib-tabs { align-self: flex-start; }
+.viewer { width: min(760px, 100%); }
+.viewer-img { display: grid; place-items: center; padding: 18px; border-radius: var(--r); background: radial-gradient(circle at 50% 38%, var(--surface), var(--sunken) 80%); }
+.viewer-img img { max-width: 100%; max-height: min(68vh, 900px); object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0,0,0,.18)); }
 .card .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .card .nm { font-weight: 600; overflow-wrap: anywhere; }
 .card .sz { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.card .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+.card .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: auto; }
+.card .row > :first-child { grid-column: 1 / -1; }
 .empty { border: 1.5px dashed var(--line); border-radius: var(--r); padding: 28px 20px; text-align: center; color: var(--muted); }
 .empty b { display: block; color: var(--ink); font-family: var(--font-display); font-weight: 400; font-size: 17px; margin-bottom: 4px; }
 
@@ -545,6 +552,15 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
               <div class="thumb" id="glassThumb"><img alt="" hidden><button type="button" class="xbtn" id="clearGlass" aria-label="Убрать фото бокала" hidden>×</button></div>
               <div class="txt"><b id="glassName">Фото бокала (необязательно)</b><span>Нажмите, перетащите или наведите сюда и нажмите <kbd>Ctrl</kbd>+<kbd>V</kbd>. Без фото модель подберёт бокал сама.</span></div>
             </label>
+            <div class="lib-actions">
+              <button class="btn small" id="openGlassLib">Выбрать из библиотеки</button>
+              <button class="btn small" id="saveGlassBtn">Сохранить в библиотеку</button>
+            </div>
+            <div class="save-row" id="glassSaveRow" hidden>
+              <input type="text" id="glassSaveName" placeholder="Название, например «Рокс 300 мл»" aria-label="Название бокала">
+              <button class="btn small primary" id="glassSaveConfirm">Сохранить</button>
+              <button class="btn small" id="glassSaveCancel">Отмена</button>
+            </div>
           </div>
           <div class="dims">
             <span class="label">Размеры бокала</span>
@@ -620,8 +636,20 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
 
 <div class="overlay" id="libOverlay" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="libTitle">
-    <div class="modal-head"><h3 id="libTitle">Библиотека бутылок</h3><button class="btn small" id="closeLib">Закрыть</button></div>
+    <div class="modal-head"><h3 id="libTitle">Библиотека</h3><button class="btn small" id="closeLib">Закрыть</button></div>
+    <div class="tabs lib-tabs" role="tablist" id="libTabs">
+      <button role="tab" data-kind="bottle">Бутылки</button>
+      <button role="tab" data-kind="glass">Бокалы</button>
+    </div>
     <div id="libBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="imgOverlay" hidden>
+  <div class="modal viewer" role="dialog" aria-modal="true" aria-labelledby="imgTitle">
+    <div class="modal-head"><h3 id="imgTitle"></h3><button class="btn small" id="closeImg">Закрыть</button></div>
+    <div class="viewer-img"><img id="imgFull" alt=""></div>
+    <div class="actions"><button class="btn small primary" id="imgDl">Скачать изображение</button><span class="note" id="imgNote"></span></div>
   </div>
 </div>
 
@@ -906,7 +934,8 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   // Ctrl+V goes to the zone under the pointer / in focus; bottle by default
   let pasteTarget = "bottle";
   async function setGlassFile(f) {
-    try { glassImg = await readFile(f); } catch (err) { toast("Не получилось открыть фото бокала"); return; }
+    try { glassImg = { ...(await readFile(f)), file: f }; } catch (err) { toast("Не получилось открыть фото бокала"); return; }
+    $("glassSaveRow").hidden = true;
     render();
   }
   $("glassInput").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) setGlassFile(f); });
@@ -936,7 +965,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   // ---------- size memory ----------
   function localSizes() { try { return JSON.parse(localStorage.getItem(SIZES_KEY) || "{}"); } catch (e) { return {}; } }
   function lookupSize(b) {
-    const lib = library.find(x => (b.hash && x.hash === b.hash) || (x.name0 === b.name && x.w === b.w && x.h === b.h));
+    const lib = library.find(x => kindOf(x) === "bottle" && ((b.hash && x.hash === b.hash) || (x.name0 === b.name && x.w === b.w && x.h === b.h)));
     if (lib) return { h: lib.heightMm, d: lib.baseMm, libId: lib.id, assetId: lib.assetId, name: lib.name };
     for (const m of [sizeMap, localSizes()]) { const v = (b.hash && m[b.hash]) || m[altKey(b)]; if (v) return v; }
     return null;
@@ -1063,12 +1092,13 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   // Wraps Supabase tables in the doc/collection calls used by the library, presets, history and size memory.
   function sbBackend(sbUser) {
     const uidS = sbUser.id;
-    const bottleFromRow = r => ({ id: r.id, name: r.name, name0: r.name0, hash: r.hash, w: r.w, h: r.h, heightMm: r.height_mm, baseMm: r.base_mm, thumb: r.thumb, assetId: r.image_path, ext: r.ext, createdAt: Date.parse(r.created_at) });
+    const bottleFromRow = r => ({ id: r.id, kind: r.kind || "bottle", name: r.name, name0: r.name0, hash: r.hash, w: r.w, h: r.h, heightMm: r.height_mm, baseMm: r.base_mm, thumb: r.thumb, assetId: r.image_path, ext: r.ext, createdAt: Date.parse(r.created_at) });
     const bottleToRow = d => {
       const r = {};
       if ("name" in d) r.name = d.name; if ("name0" in d) r.name0 = d.name0; if ("hash" in d) r.hash = d.hash;
       if ("w" in d) r.w = d.w; if ("h" in d) r.h = d.h; if ("heightMm" in d) r.height_mm = d.heightMm; if ("baseMm" in d) r.base_mm = d.baseMm;
       if ("thumb" in d) r.thumb = d.thumb; if ("assetId" in d) r.image_path = d.assetId; if ("ext" in d) r.ext = d.ext;
+      if (d.kind && d.kind !== "bottle") r.kind = d.kind;   // bottles stay compatible with tables that predate the column
       return r;
     };
     const snapOf = rows => ({ docs: rows.map(r => ({ id: r.id, data: () => r })) });
@@ -1188,7 +1218,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     if (signedIn === null) return;
     if (!signedIn && localLib) {
       el.innerHTML = `<span class="dot"></span><span><small>Хранится в этом браузере</small></span><button id="accLib">Библиотека · ${library.length}</button>${sb ? '<button id="accIn">Войти через Google</button>' : ""}`;
-      el.querySelector("#accLib").addEventListener("click", openLib);
+      el.querySelector("#accLib").addEventListener("click", () => openLib());
       if (sb) el.querySelector("#accIn").addEventListener("click", sbSignIn);
       return;
     }
@@ -1196,7 +1226,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     const me = await user.me();
     el.innerHTML = `${me.avatarUrl ? `<img src="${esc(me.avatarUrl)}" alt="" referrerpolicy="no-referrer">` : '<span class="dot"></span>'}<span></span><button id="accLib">Библиотека · ${library.length}</button>${sbMode ? '<button id="accOut">Выйти</button>' : ""}`;
     el.querySelector("span:not(.dot)").textContent = me.name || "Вы";
-    el.querySelector("#accLib").addEventListener("click", openLib);
+    el.querySelector("#accLib").addEventListener("click", () => openLib());
     if (sbMode) el.querySelector("#accOut").addEventListener("click", sbSignOut);
   }
 
@@ -1222,59 +1252,102 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     $("saveName").focus();
   });
   $("saveCancel").addEventListener("click", () => $("saveRow").hidden = true);
+  const kindOf = b => b.kind || "bottle";
+  const extOf = item => (item.file && item.file.type.split("/")[1].replace("jpeg", "jpg")) || item.ext || "png";
+
+  // one library for bottles and glasses; `kind` tells them apart
+  async function saveToLibrary(kind, name, item, hMm, dMm) {
+    const thumb = await makeThumb(item.src);
+    let assetId = null;
+    if (assets && item.file && /^image\/(png|jpeg|webp)$/.test(item.file.type)) {
+      try { assetId = (await assets.upload(item.file, { type: item.file.type })).id; } catch (e) { assetId = null; }
+    }
+    const rec = {
+      name, name0: item.name, hash: item.hash || null, w: item.w, h: item.h,
+      heightMm: +hMm || null, baseMm: +dMm || null, thumb, assetId, ext: extOf(item), createdAt: Date.now()
+    };
+    if (kind !== "bottle") rec.kind = kind;
+    if (signedIn) {
+      const ref = bottlesCol.doc();
+      await ref.set(rec);
+      return { id: ref.id, assetId, localBlob: null };
+    }
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await idb.put({ id, ...rec, blob: item.file || null });
+    await loadLocalLib();
+    return { id, assetId: null, localBlob: item.file || null };
+  }
+  const saveErrorText = e => e && e.code === "quota_exceeded" ? "Библиотека переполнена. Удалите ненужное и попробуйте снова."
+    : signedIn ? "Не удалось сохранить. Проверьте, что вы вошли в аккаунт, и попробуйте ещё раз." + (e && e.message ? ` Причина: ${e.message}` : "")
+    : "Не удалось сохранить: браузер не дал место для библиотеки. Освободите место или выйдите из режима инкогнито.";
+
   $("saveConfirm").addEventListener("click", async () => {
     const name = $("saveName").value.trim() || "Без названия";
     const btn = $("saveConfirm"); btn.disabled = true; btn.textContent = "Сохраняем…";
     try {
-      const thumb = await makeThumb(bottle.src);
-      let assetId = null;
-      if (assets && bottle.file && /^image\/(png|jpeg|webp)$/.test(bottle.file.type)) {
-        try { assetId = (await assets.upload(bottle.file, { type: bottle.file.type })).id; } catch (e) { assetId = null; }
-      }
-      const rec = {
-        name, name0: bottle.name, hash: bottle.hash || null, w: bottle.w, h: bottle.h,
-        heightMm: +meta.h || null, baseMm: +meta.d || null,
-        thumb, assetId, ext: (bottle.file && bottle.file.type.split("/")[1].replace("jpeg", "jpg")) || "png",
-        createdAt: Date.now()
-      };
-      if (signedIn) {
-        const ref = bottlesCol.doc();
-        await ref.set(rec);
-        bottle.libId = ref.id; bottle.assetId = assetId;
-      } else {
-        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        await idb.put({ id, ...rec, blob: bottle.file || null });
-        bottle.libId = id; bottle.localBlob = bottle.file || null;
-        await loadLocalLib();
-      }
+      const r = await saveToLibrary("bottle", name, bottle, meta.h, meta.d);
+      bottle.libId = r.id; bottle.assetId = r.assetId; if (r.localBlob) bottle.localBlob = r.localBlob;
       $("saveRow").hidden = true;
-      toast(assetId || !signedIn ? "Бутылка сохранена в библиотеку" : "Сохранено: размеры и превью. Оригинал храните у себя");
-    } catch (e) {
-      showStatus("warn", e && e.code === "quota_exceeded" ? "Библиотека переполнена. Удалите ненужные бутылки и попробуйте снова." : (signedIn ? "Не удалось сохранить. Проверьте, что вы вошли в аккаунт, и попробуйте ещё раз." + (e && e.message ? ` Причина: ${e.message}` : "") : "Не удалось сохранить: браузер не дал место для библиотеки. Освободите место или выйдите из режима инкогнито."));
-    }
+      toast(r.assetId || !signedIn ? "Бутылка сохранена в библиотеку" : "Сохранено: размеры и превью. Оригинал храните у себя");
+    } catch (e) { showStatus("warn", saveErrorText(e)); }
     btn.disabled = false; btn.textContent = "Сохранить"; render(false);
   });
 
-  const openLib = () => { renderLibrary(); $("libOverlay").hidden = false; $("closeLib").focus(); };
+  $("saveGlassBtn").addEventListener("click", () => {
+    $("glassSaveRow").hidden = false;
+    $("glassSaveName").value = glassImg ? glassImg.name.replace(/\.[a-z0-9]+$/i, "") : "";
+    $("glassSaveName").focus();
+  });
+  $("glassSaveCancel").addEventListener("click", () => $("glassSaveRow").hidden = true);
+  $("glassSaveName").addEventListener("keydown", e => { if (e.key === "Enter") $("glassSaveConfirm").click(); });
+  $("glassSaveConfirm").addEventListener("click", async () => {
+    if (!glassImg) return;
+    const name = $("glassSaveName").value.trim() || "Без названия";
+    const btn = $("glassSaveConfirm"); btn.disabled = true; btn.textContent = "Сохраняем…";
+    try {
+      const r = await saveToLibrary("glass", name, glassImg, S.glassH, S.glassD);
+      glassImg.libId = r.id; glassImg.assetId = r.assetId; if (r.localBlob) glassImg.localBlob = r.localBlob;
+      $("glassSaveRow").hidden = true;
+      toast("Бокал сохранён в библиотеку");
+    } catch (e) { toast(saveErrorText(e)); }
+    btn.disabled = false; btn.textContent = "Сохранить"; render(false);
+  });
+
+  let libKind = "bottle";
+  const openLib = kind => { if (typeof kind === "string") libKind = kind; renderLibrary(); $("libOverlay").hidden = false; $("closeLib").focus(); };
   const closeLib = () => { $("libOverlay").hidden = true; };
-  $("openLib").addEventListener("click", openLib);
+  $("openLib").addEventListener("click", () => openLib("bottle"));
+  $("openGlassLib").addEventListener("click", () => openLib("glass"));
   $("closeLib").addEventListener("click", closeLib);
   $("libOverlay").addEventListener("click", e => { if (e.target.id === "libOverlay") closeLib(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("libOverlay").hidden) closeLib(); });
+  $("libTabs").addEventListener("click", e => { const t = e.target.closest("button[data-kind]"); if (t) { libKind = t.dataset.kind; confirmDel = null; renderLibrary(); } });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!$("imgOverlay").hidden) closeImg(); else if (!$("libOverlay").hidden) closeLib();
+  });
 
   let confirmDel = null;
+  const isCurrent = b => kindOf(b) === "glass" ? !!(glassImg && glassImg.libId === b.id) : !!(bottle && bottle.libId === b.id);
   function renderLibrary() {
+    document.querySelectorAll("#libTabs button").forEach(t => t.setAttribute("aria-selected", String(t.dataset.kind === libKind)));
     const body = $("libBody");
     if (!libReady()) { body.innerHTML = `<div class="empty"><b>Библиотека недоступна</b>Этот браузер не даёт сохранять данные, например в режиме инкогнито.</div>`; return; }
-    if (!library.length) { body.innerHTML = `<div class="empty"><b>Пока пусто</b>Загрузите фото бутылки, укажите размеры и нажмите «Сохранить в библиотеку».</div>`; return; }
-    body.innerHTML = `<div class="lib-grid">${library.map(b => {
+    const items = library.filter(b => kindOf(b) === libKind);
+    if (!items.length) {
+      body.innerHTML = libKind === "glass"
+        ? `<div class="empty"><b>Бокалов пока нет</b>В «Реквизите» выберите «Бокал с напитком», загрузите его фото, укажите размеры и нажмите «Сохранить в библиотеку».</div>`
+        : `<div class="empty"><b>Бутылок пока нет</b>Загрузите фото бутылки, укажите размеры и нажмите «Сохранить в библиотеку».</div>`;
+      return;
+    }
+    body.innerHTML = `<div class="lib-grid">${items.map(b => {
       const sz = [b.heightMm ? `H ${b.heightMm} мм` : "", b.baseMm ? `⌀ ${b.baseMm} мм` : ""].filter(Boolean).join(" · ") || "размеры не указаны";
-      const cur = bottle && bottle.libId === b.id;
+      const cur = isCurrent(b);
       return `<div class="card${cur ? " current" : ""}">
-        <div class="ph">${b.thumb ? `<img src="${esc(b.thumb)}" alt="">` : ""}</div>
+        <button class="ph" data-view="${b.id}" aria-label="Открыть изображение">${b.thumb ? `<img src="${esc(b.thumb)}" alt="">` : `<span class="noimg">нет фото</span>`}</button>
         <div class="body"><span class="nm">${esc(b.name)}</span><span class="sz">${sz}</span>
         <div class="row">
-          <button class="btn small primary" data-pick="${b.id}">${cur ? "Выбрана" : "Выбрать"}</button>
+          <button class="btn small primary" data-pick="${b.id}">${cur ? "Выбран" + (kindOf(b) === "glass" ? "" : "а") : "Выбрать"}</button>
+          <button class="btn small" data-dl="${b.id}">Скачать</button>
           ${confirmDel === b.id
             ? `<button class="btn small danger" data-del="${b.id}">Точно удалить</button><button class="btn small" data-undel>Нет</button>`
             : `<button class="btn small" data-ask="${b.id}">Удалить</button>`}
@@ -1283,22 +1356,65 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   }
   $("libBody").addEventListener("click", async e => {
     const t = e.target.closest("button"); if (!t) return;
-    if (t.dataset.pick) { pickFromLibrary(library.find(b => b.id === t.dataset.pick)); closeLib(); }
+    const byId = id => library.find(b => b.id === id);
+    if (t.dataset.pick) { const b = byId(t.dataset.pick); if (b) { kindOf(b) === "glass" ? pickGlass(b) : pickFromLibrary(b); } closeLib(); }
+    else if (t.dataset.view) openImg(byId(t.dataset.view));
+    else if (t.dataset.dl) downloadItem(libItem(byId(t.dataset.dl)));
     else if (t.dataset.ask) { confirmDel = t.dataset.ask; renderLibrary(); }
     else if ("undel" in t.dataset) { confirmDel = null; renderLibrary(); }
     else if (t.dataset.del) {
-      const b = library.find(x => x.id === t.dataset.del); confirmDel = null;
+      const b = byId(t.dataset.del); confirmDel = null;
       try {
         if (signedIn) {
           if (b && b.assetId && assets) { try { await assets.delete(b.assetId); } catch (err) {} }
           await bottlesCol.doc(t.dataset.del).delete();
         } else { await idb.del(t.dataset.del); await loadLocalLib(); }
         if (bottle && bottle.libId === t.dataset.del) { bottle.libId = null; bottle.assetId = null; }
-        toast("Бутылка удалена");
+        if (glassImg && glassImg.libId === t.dataset.del) { glassImg.libId = null; glassImg.assetId = null; }
+        toast("Удалено из библиотеки");
       } catch (err) { toast("Не удалось удалить"); }
       renderLibrary(); render(false);
     }
   });
+
+  // a library record as a downloadable item: original from this browser or the account, else the preview
+  const libItem = b => b && ({ name: b.name, ext: b.ext, thumb: b.thumb, assetId: b.assetId || null, localBlob: localBlobs.get(b.id) || null });
+  async function itemBlob(item) {
+    if (item.localBlob) return { blob: item.localBlob, original: true };
+    if (item.file) return { blob: item.file, original: true };
+    if (item.assetId) { try { return { blob: await (await fetch(await assetSrc(item.assetId))).blob(), original: true }; } catch (e) {} }
+    if (item.thumb) return { blob: await (await fetch(item.thumb)).blob(), original: false };
+    return null;
+  }
+  async function downloadItem(item) {
+    if (!item) return;
+    try {
+      const got = await itemBlob(item);
+      if (!got) { toast("Изображение не сохранено в библиотеке"); return; }
+      const safe = (item.name || "image").replace(/[\\/:*?"<>|]+/g, " ").trim() || "image";
+      const ext = got.original ? (item.ext || "png") : (got.blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+      await saveFile(`${safe}${got.original ? "" : " (превью)"}.${ext}`, got.blob);
+      if (!got.original) toast("Оригинал не хранится в библиотеке, скачано превью");
+    } catch (e) { if (!e || e.code !== "declined") toast("Не удалось скачать изображение"); }
+  }
+
+  // full-size viewer
+  let viewing = null;
+  async function openImg(b) {
+    if (!b) return;
+    viewing = libItem(b);
+    $("imgTitle").textContent = b.name;
+    $("imgFull").src = b.thumb || "";
+    $("imgNote").textContent = "";
+    $("imgOverlay").hidden = false; $("closeImg").focus();
+    const got = await itemBlob(viewing).catch(() => null);
+    if (got && got.original && viewing && viewing.name === b.name) $("imgFull").src = URL.createObjectURL(got.blob);
+    else if (got && !got.original) $("imgNote").textContent = "Оригинал не хранится, показано превью.";
+  }
+  const closeImg = () => { $("imgOverlay").hidden = true; viewing = null; };
+  $("closeImg").addEventListener("click", closeImg);
+  $("imgOverlay").addEventListener("click", e => { if (e.target.id === "imgOverlay") closeImg(); });
+  $("imgDl").addEventListener("click", () => downloadItem(viewing));
 
   function pickFromLibrary(b) {
     if (!b) return;
@@ -1314,17 +1430,22 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       assetSrc(b.assetId).then(u => { full.src = u; }, () => {});
     }
   }
-
-  async function downloadOriginal() {
-    if (!bottle || (!bottle.localBlob && !((downloads || sbMode) && bottle.assetId))) return;
-    try {
-      const blob = bottle.localBlob || await (await fetch(await assetSrc(bottle.assetId))).blob();
-      const safe = bottle.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "bottle";
-      await saveFile(`${safe}.${bottle.ext || "png"}`, blob);
-    } catch (e) {
-      if (!e || e.code !== "declined") toast("Не удалось скачать оригинал");
+  function pickGlass(b) {
+    if (!b) return;
+    const blob = localBlobs.get(b.id) || null;
+    glassImg = { src: blob ? URL.createObjectURL(blob) : (b.thumb || ""), thumb: b.thumb, name: b.name, w: b.w, h: b.h, libId: b.id, assetId: b.assetId || null, ext: b.ext, localBlob: blob };
+    S.glassH = b.heightMm ? String(b.heightMm) : ""; S.glassD = b.baseMm ? String(b.baseMm) : "";
+    if (!S.props.includes("glass")) S.props = [...S.props, "glass"];
+    $("glassSaveRow").hidden = true;
+    render();
+    if (b.assetId && !blob) {
+      const full = new Image();
+      full.onload = () => { if (glassImg && glassImg.libId === b.id) { glassImg.src = full.src; render(false); } };
+      assetSrc(b.assetId).then(u => { full.src = u; }, () => {});
     }
   }
+
+  const downloadOriginal = () => downloadItem(bottle);
 
   // ---------- 3D clay preview ----------
   const V3 = (() => {
@@ -1868,12 +1989,13 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
     }
     const items = [`<li><span class="tn"><img src="${esc(src)}" alt=""></span>${first}</li>`];
     if (schemeOn()) items.push(`<li><span class="tn">3D</span><span class="grow"><b>Image 2</b> · 3D-схема ракурса</span><button class="btn small" data-scheme="copy">Копировать</button><button class="btn small" data-scheme="dl">Скачать</button></li>`);
-    if (glassImgOn()) items.push(`<li><span class="tn"><img src="${glassImg.src}" alt=""></span><span class="grow"><b>Image ${glassIdx()}</b> · фото бокала</span></li>`);
+    if (glassImgOn()) items.push(`<li><span class="tn"><img src="${esc(glassImg.src)}" alt=""></span><span class="grow"><b>Image ${glassIdx()}</b> · фото бокала</span>${glassImg.libId && !glassImg.file ? '<button class="btn small" id="dlGlass">Скачать оригинал</button>' : ""}</li>`);
     const st = refStart();
     if (refsUsed()) refs.forEach((r, i) => items.push(`<li><span class="tn"><img src="${r.src}" alt=""></span><span class="grow"><b>Image ${i + st}</b> · референс сцены</span></li>`));
     items.push(`<li><span class="tn">T</span><span class="grow">Затем вставьте промт. Загружайте картинки в том порядке, как в этом списке: номера в промте на него ссылаются.</span></li>`);
     $("handoff").innerHTML = items.join("");
     const dl = $("dlOrig"); if (dl) dl.addEventListener("click", downloadOriginal);
+    const dg = $("dlGlass"); if (dg) dg.addEventListener("click", () => downloadItem(glassImg));
   }
 
   const renderMem = () => { const m = $("memNote"); m.hidden = !memSource; m.textContent = memSource; };
@@ -1962,6 +2084,9 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
     gi.hidden = !glassImg; if (glassImg && gi.getAttribute("src") !== glassImg.src) gi.src = glassImg.src;
     $("clearGlass").hidden = !glassImg;
     $("glassName").textContent = glassImg ? glassImg.name : "Фото бокала (необязательно)";
+    $("openGlassLib").disabled = !libReady();
+    $("saveGlassBtn").hidden = !!(glassImg && glassImg.libId);
+    $("saveGlassBtn").disabled = !libReady() || !glassImg;
     if (syncText) { $("glassH").value = S.glassH; $("glassD").value = S.glassD; }
     $("refUseBox").hidden = !refs.length;
     $("refUseChips").classList.toggle("is-locked", S.exact);
