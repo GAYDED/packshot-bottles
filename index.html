@@ -606,6 +606,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script>
 (() => {
   const DEFAULTS = {
@@ -874,7 +875,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     if (!meta.h && !meta.d) return;
     const entry = { h: +meta.h || null, d: +meta.d || null };
     const keys = [bottle.hash, bottle.name && bottle.w ? altKey(bottle) : null].filter(Boolean);
-    if (db && uid) {
+    if (signedIn) {
       const next = { ...sizeMap }; keys.forEach(k => next[k] = entry);
       writeChain = writeChain.then(() => sizesDoc.set({ map: next })).catch(() => {});
       if (bottle.libId) writeChain = writeChain.then(() => bottlesCol.doc(bottle.libId).update({ heightMm: entry.h, baseMm: entry.d })).catch(() => {});
@@ -976,6 +977,101 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     else { try { navigator.clipboard.writeText(h.text).then(() => toast("Промт из истории скопирован"), () => toast("Не удалось скопировать")); } catch (err) { toast("Не удалось скопировать"); } }
   });
 
+  // ---------- personal accounts on own hosting (Supabase + Google sign-in) ----------
+  // Public project settings: the publishable key is meant to ship in the page; access rules in supabase/setup.sql protect the data.
+  const SB_URL = "https://uypglycnayixuihsmtqk.supabase.co";
+  const SB_KEY = "sb_publishable_9grQFYyB6WDo7Rhk14385Q_odGMpjX6";
+  const sb = (!(window.claude && window.claude.use) && window.supabase && window.supabase.createClient)
+    ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true } })
+    : null;
+  let sbMode = false;
+
+  // Wraps Supabase tables in the doc/collection calls used by the library, presets, history and size memory.
+  function sbBackend(sbUser) {
+    const uidS = sbUser.id;
+    const bottleFromRow = r => ({ id: r.id, name: r.name, name0: r.name0, hash: r.hash, w: r.w, h: r.h, heightMm: r.height_mm, baseMm: r.base_mm, thumb: r.thumb, assetId: r.image_path, ext: r.ext, createdAt: Date.parse(r.created_at) });
+    const bottleToRow = d => {
+      const r = {};
+      if ("name" in d) r.name = d.name; if ("name0" in d) r.name0 = d.name0; if ("hash" in d) r.hash = d.hash;
+      if ("w" in d) r.w = d.w; if ("h" in d) r.h = d.h; if ("heightMm" in d) r.height_mm = d.heightMm; if ("baseMm" in d) r.base_mm = d.baseMm;
+      if ("thumb" in d) r.thumb = d.thumb; if ("assetId" in d) r.image_path = d.assetId; if ("ext" in d) r.ext = d.ext;
+      return r;
+    };
+    const snapOf = rows => ({ docs: rows.map(r => ({ id: r.id, data: () => r })) });
+    const check = ({ data, error }) => { if (error) throw error; return data; };
+
+    function table(name, fromRow, toRow, order) {
+      const listeners = [];
+      const refresh = async () => {
+        try {
+          const rows = check(await sb.from(name).select("*").order(order.col, { ascending: order.asc }));
+          const snap = snapOf(rows.map(fromRow));
+          listeners.forEach(l => l.next(snap));
+        } catch (e) { listeners.forEach(l => l.error && l.error(e)); }
+      };
+      const doc = (id = crypto.randomUUID()) => ({
+        id,
+        set: async d => { check(await sb.from(name).insert({ id, user_id: uidS, ...toRow(d) })); await refresh(); },
+        update: async d => { check(await sb.from(name).update(toRow(d)).eq("id", id)); await refresh(); },
+        delete: async () => { check(await sb.from(name).delete().eq("id", id)); await refresh(); }
+      });
+      return {
+        doc,
+        add: async d => { const ref = doc(); await ref.set(d); return ref; },
+        orderBy: () => ({ onSnapshot: (next, error) => { listeners.push({ next, error }); refresh(); return () => {}; } })
+      };
+    }
+    const presetFromRow = r => ({ id: r.id, name: r.name, settings: r.settings, createdAt: Date.parse(r.created_at) });
+    const presetToRow = d => ({ name: d.name, settings: d.settings });
+
+    // history and remembered sizes share one row per user
+    function stateDoc(col, wrap, unwrap) {
+      const listeners = [];
+      const refresh = async () => {
+        try {
+          const rows = check(await sb.from("user_state").select(col).eq("user_id", uidS));
+          const row = rows[0];
+          const snap = { exists: !!row, data: () => wrap(row ? row[col] : null) };
+          listeners.forEach(l => l.next(snap));
+        } catch (e) { listeners.forEach(l => l.error && l.error(e)); }
+      };
+      return {
+        set: async d => { check(await sb.from("user_state").upsert({ user_id: uidS, [col]: unwrap(d), updated_at: new Date().toISOString() })); },
+        onSnapshot: (next, error) => { listeners.push({ next, error }); refresh(); return () => {}; }
+      };
+    }
+    const meta = sbUser.user_metadata || {};
+    return {
+      uid: uidS,
+      user: { me: async () => ({ name: meta.full_name || meta.name || sbUser.email || "", avatarUrl: meta.avatar_url || meta.picture || "" }) },
+      bottles: table("bottles", bottleFromRow, bottleToRow, { col: "created_at", asc: false }),
+      presets: table("presets", presetFromRow, presetToRow, { col: "created_at", asc: true }),
+      history: stateDoc("history", v => ({ items: v || [] }), d => d.items),
+      sizes: stateDoc("sizes", v => ({ map: v || {} }), d => d.map),
+      assets: {
+        upload: async (file, opts) => {
+          const ext = ((opts && opts.type) || file.type || "image/png").split("/")[1].replace("jpeg", "jpg");
+          const path = `${uidS}/${crypto.randomUUID()}.${ext}`;
+          check(await sb.storage.from("bottles").upload(path, file, { contentType: (opts && opts.type) || file.type }));
+          return { id: path };
+        },
+        delete: async path => { check(await sb.storage.from("bottles").remove([path])); return { deleted: true }; }
+      }
+    };
+  }
+  // where to load a stored original photo from
+  async function assetSrc(id) {
+    if (!sbMode) return "/_blob/" + id;
+    const { data, error } = await sb.storage.from("bottles").createSignedUrl(id, 3600);
+    if (error) throw error;
+    return data.signedUrl;
+  }
+  async function sbSignIn() {
+    const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+    if (error) toast("Не удалось начать вход через Google");
+  }
+  async function sbSignOut() { await sb.auth.signOut(); location.reload(); }
+
   // ---------- account & library ----------
   const use = n => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
   async function initCaps() {
@@ -985,13 +1081,26 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     if (signedIn) {
       bottlesCol = db.doc("data/users/" + uid + "/profile").collection("bottles");
       sizesDoc = db.doc("data/users/" + uid + "/sizes");
+      presetsCol = db.doc("data/users/" + uid + "/profile").collection("presets");
+      histDoc = db.doc("data/users/" + uid + "/history");
+    } else if (sb) {
+      let sbUser = null;
+      try { const { data } = await sb.auth.getSession(); sbUser = data && data.session ? data.session.user : null; } catch (e) { sbUser = null; }
+      if (sbUser) {
+        const B = sbBackend(sbUser);
+        sbMode = true; signedIn = true;
+        user = B.user; uid = B.uid; assets = B.assets;
+        bottlesCol = B.bottles; sizesDoc = B.sizes; presetsCol = B.presets; histDoc = B.history;
+        // drop the sign-in leftovers from the address bar
+        if (location.hash.includes("access_token") || location.search.includes("code=")) window.history.replaceState(null, "", location.pathname);
+      }
+    }
+    if (signedIn) {
       bottlesCol.orderBy("createdAt", "desc").onSnapshot(snap => {
         library = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         renderAccount(); renderLibrary(); render(false);
       }, () => { library = []; renderLibrary(); });
       sizesDoc.onSnapshot(s => { sizeMap = s.exists ? { ...(s.data().map || {}) } : {}; }, () => {});
-      presetsCol = db.doc("data/users/" + uid + "/profile").collection("presets");
-      histDoc = db.doc("data/users/" + uid + "/history");
       presetsCol.orderBy("createdAt", "asc").onSnapshot(snap => { presets = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderPresets(); }, () => {});
       histDoc.onSnapshot(s => { history = s.exists ? (s.data().items || []).slice(0, HIST_MAX) : []; renderHistory(); }, () => {});
     }
@@ -1004,15 +1113,17 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     const el = $("account");
     if (signedIn === null) return;
     if (!signedIn && localLib) {
-      el.innerHTML = `<span class="dot"></span><span><small>Хранится в этом браузере</small></span><button id="accLib">Библиотека · ${library.length}</button>`;
+      el.innerHTML = `<span class="dot"></span><span><small>Хранится в этом браузере</small></span><button id="accLib">Библиотека · ${library.length}</button>${sb ? '<button id="accIn">Войти через Google</button>' : ""}`;
       el.querySelector("#accLib").addEventListener("click", openLib);
+      if (sb) el.querySelector("#accIn").addEventListener("click", sbSignIn);
       return;
     }
     if (!signedIn) { el.innerHTML = `<span class="dot"></span><span><small>Библиотека недоступна в этом браузере</small></span>`; return; }
     const me = await user.me();
-    el.innerHTML = `<img src="${esc(me.avatarUrl)}" alt=""><span></span><button id="accLib">Библиотека · ${library.length}</button>`;
-    el.querySelector("span").textContent = me.name || "Вы";
+    el.innerHTML = `${me.avatarUrl ? `<img src="${esc(me.avatarUrl)}" alt="" referrerpolicy="no-referrer">` : '<span class="dot"></span>'}<span></span><button id="accLib">Библиотека · ${library.length}</button>${sbMode ? '<button id="accOut">Выйти</button>' : ""}`;
+    el.querySelector("span:not(.dot)").textContent = me.name || "Вы";
     el.querySelector("#accLib").addEventListener("click", openLib);
+    if (sbMode) el.querySelector("#accOut").addEventListener("click", sbSignOut);
   }
 
   function makeThumb(src) {
@@ -1065,7 +1176,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       $("saveRow").hidden = true;
       toast(assetId || !signedIn ? "Бутылка сохранена в библиотеку" : "Сохранено: размеры и превью. Оригинал храните у себя");
     } catch (e) {
-      showStatus("warn", e && e.code === "quota_exceeded" ? "Библиотека переполнена. Удалите ненужные бутылки и попробуйте снова." : (signedIn ? "Не удалось сохранить. Проверьте, что вы вошли в claude.ai, и попробуйте ещё раз." : "Не удалось сохранить: браузер не дал место для библиотеки. Освободите место или выйдите из режима инкогнито."));
+      showStatus("warn", e && e.code === "quota_exceeded" ? "Библиотека переполнена. Удалите ненужные бутылки и попробуйте снова." : (signedIn ? "Не удалось сохранить. Проверьте, что вы вошли в аккаунт, и попробуйте ещё раз." : "Не удалось сохранить: браузер не дал место для библиотеки. Освободите место или выйдите из режима инкогнито."));
     }
     btn.disabled = false; btn.textContent = "Сохранить"; render(false);
   });
@@ -1126,14 +1237,14 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     if (b.assetId && !blob) {
       const full = new Image();
       full.onload = () => { if (bottle && bottle.libId === b.id) { bottle.src = full.src; render(false); } };
-      full.src = "/_blob/" + b.assetId;
+      assetSrc(b.assetId).then(u => { full.src = u; }, () => {});
     }
   }
 
   async function downloadOriginal() {
-    if (!bottle || (!bottle.localBlob && !(downloads && bottle.assetId))) return;
+    if (!bottle || (!bottle.localBlob && !((downloads || sbMode) && bottle.assetId))) return;
     try {
-      const blob = bottle.localBlob || await (await fetch("/_blob/" + bottle.assetId)).blob();
+      const blob = bottle.localBlob || await (await fetch(await assetSrc(bottle.assetId))).blob();
       const safe = bottle.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "bottle";
       await saveFile(`${safe}.${bottle.ext || "png"}`, blob);
     } catch (e) {
@@ -1627,7 +1738,7 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
     const src = bottle ? bottle.src : PLACEHOLDER;
     let first = `<span class="grow"><b>Image 1</b> · фото бутылки${bottle ? "" : " (пока не загружено)"}</span>`;
     if (bottle && bottle.libId && !bottle.file) {
-      first += bottle.localBlob || (bottle.assetId && downloads)
+      first += bottle.localBlob || (bottle.assetId && (downloads || sbMode))
         ? `<button class="btn small" id="dlOrig">Скачать оригинал</button>`
         : `<span class="note" style="flex-basis:100%">Оригинал этой бутылки в библиотеке не хранится, возьмите файл у себя.</span>`;
     }
