@@ -252,6 +252,13 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid va
 .frame.ff-on { cursor: grab; touch-action: none; }
 .frame.ff-on.dragging { cursor: grabbing; }
 
+.ref-use { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.info-btn { border: 0; background: none; padding: 4px 0; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+.info-btn[aria-expanded="true"] { text-decoration-style: solid; }
+.footnote { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--bg); border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.55; display: flex; flex-direction: column; gap: 6px; }
+.footnote ul { margin: 0; padding-left: 18px; }
+.footnote p { margin: 0; }
+
 /* presets */
 .preset-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pchip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); max-width: 100%; }
@@ -500,12 +507,27 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
         <div class="refs" id="refList"></div>
         <div id="refUseBox" class="field" hidden>
           <span class="label" style="margin-top:6px">Что взять из референсов</span>
-          <div class="chips lockable" data-multi="refUse" id="refUseChips">
-            <button data-v="light">Свет</button>
-            <button data-v="env">Окружение</button>
-            <button data-v="lens">Объектив камеры</button>
-            <button data-v="style">Стиль</button>
-            <button data-v="props">Реквизит</button>
+          <div class="ref-use lockable" id="refUseChips">
+            <div class="chips" data-multi="refUse">
+              <button data-v="light">Свет</button>
+              <button data-v="env">Окружение</button>
+              <button data-v="lens">Оптика</button>
+              <button data-v="props">Реквизит</button>
+            </div>
+            <button type="button" class="info-btn" id="envInfoBtn" aria-expanded="false" aria-controls="envInfo">Что входит в «Окружение»?</button>
+          </div>
+          <div class="footnote" id="envInfo" hidden>
+            <b>Окружение — это место и декорация кадра:</b>
+            <ul>
+              <li>помещение или локация: бар, кухня, мастерская, улица;</li>
+              <li>фон за бутылкой: стена, интерьер, пейзаж;</li>
+              <li>поверхность, на которой стоит бутылка: стол, стойка, камень;</li>
+              <li>материалы и фактуры: дерево, мрамор, кожа, ткань, металл;</li>
+              <li>архитектура и крупная мебель: стены, окна, диван, полки;</li>
+              <li>общая цветовая палитра места.</li>
+            </ul>
+            <p><b>Не входит:</b> предметы рядом с бутылкой, которые можно переставить, — бокалы, лёд, поднос, фрукты. Это «Реквизит». Свет и оптика выбираются отдельными кнопками.</p>
+            <p class="fine">«Оптика» — это угол обзора (широкий или длиннофокусный вид), перспективные искажения, глубина резкости и боке, дистанция до бутылки. Высота и наклон камеры по-прежнему задаются в шаге «Камера».</p>
           </div>
           <label class="check exact" id="exactBox"><input type="checkbox" id="exact"><span>Точное копирование сцены<small>Сцена повторяется один в один, вместо товара с референса появляется ваша бутылка в том же положении и повороте. Композиция, поворот, камера, свет и реквизит берутся из референса. Свой бокал можно добавить в «Реквизите».</small></span></label>
           <label class="check" id="glassSwapBox" hidden><input type="checkbox" id="glassSwap"><span>Заменить бокал с референса на мой<small>Все бокалы с референса, даже если их несколько, заменяются на ваш бокал из «Реквизита», каждый на своём месте. Если на референсе бокалов нет, ваш бокал всё равно появится рядом с бутылкой.</small></span></label>
@@ -661,7 +683,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     format: "4:5", res: "2K", pos: "center", size: "medium", crop: false, copySpace: false,
     rot: "front", angle: "eye", lens: "85", dof: "medium", dutch: false,
     scene: "studio", bg: "#D9D4CB", surface: "matte", shadow: "soft",
-    sceneText: "", refUse: ["light", "env", "style"], exact: false,
+    sceneText: "", refUse: ["light", "env"], exact: false,
     light: "softbox", glow: true, props: [], remember: true, scheme: false, glassH: "", glassD: "", glassSwap: true, flatFreeOn: false, flatFree: { a: 0, x: 0.5, y: 0.5, len: 0.8 },
     c: { people: true, hands: true, drink: true, text: true, single: true }
   };
@@ -671,6 +693,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   catch (e) { S = structuredClone(DEFAULTS); }
   S.c = Object.assign({}, DEFAULTS.c, S.c || {});
   if (!Array.isArray(S.refUse)) S.refUse = DEFAULTS.refUse.slice();
+  S.refUse = S.refUse.filter(k => k !== "style");
   if (S.angle === "top") S.angle = "topstand";
   S.flatFree = Object.assign({}, DEFAULTS.flatFree, S.flatFree || {});
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -872,6 +895,10 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   $("scenePresets").innerHTML = PRESETS.map(([n], i) => `<button data-i="${i}">${n}</button>`).join("");
   $("scenePresets").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.sceneText = PRESETS[+b.dataset.i][1]; $("sceneText").value = S.sceneText; render(); });
   $("sceneText").addEventListener("input", e => { S.sceneText = e.target.value; render(false); });
+  $("envInfoBtn").addEventListener("click", e => {
+    const open = $("envInfo").hidden;
+    $("envInfo").hidden = !open; e.currentTarget.setAttribute("aria-expanded", String(open));
+  });
 
   $("resetBtn").addEventListener("click", () => { S = structuredClone(DEFAULTS); $("sceneText").value = ""; render(); toast("Настройки сброшены"); });
 
@@ -1005,6 +1032,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     S.c = Object.assign({}, DEFAULTS.c, src.c || {});
     if (S.angle === "top") S.angle = "topstand";
     S.flatFree = Object.assign({}, DEFAULTS.flatFree, S.flatFree || {});
+    S.refUse = (Array.isArray(S.refUse) ? S.refUse : DEFAULTS.refUse.slice()).filter(k => k !== "style");
     render();
   }
 
@@ -1761,7 +1789,11 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       warm: "Warm evening light in the style of practical interior lamps, cozy tones."
     },
     props: { glass: "a glass with some of the drink in it next to the bottle, at realistic scale", ice: "clear ice cubes", splash: "a dynamic frozen splash of the liquid", smoke: "subtle wisps of smoke", drops: "fine condensation droplets on the bottle glass (not covering the label text)", citrus: "fresh citrus slices", botanicals: "fresh herbs and botanicals", barrel: "an oak barrel element", grain: "a few ears of grain", box: "a gift box placed beside the bottle (generic, without invented branding)" },
-    use: { light: "the lighting (direction, softness, color temperature, contrast)", env: "the environment (location, surfaces, materials, color palette)", lens: "the camera look (focal length, perspective, depth of field)", style: "the overall photographic style, color grading and mood" }
+    use: {
+      light: "the lighting (direction, softness, color temperature, contrast)",
+      env: "the environment: the location or room, the background behind the bottle, the surface the bottle stands on, the materials and textures, the architecture and large furniture, and the overall color palette of the place (not the small objects around the product)",
+      lens: "the optics: the field of view (wide, normal or telephoto look, i.e. how much of the surroundings is visible), the perspective distortion, the depth of field and bokeh (what is sharp and how blurred the background and foreground are) and the camera distance to the subject"
+    }
   };
   const VIEW = {
     hero: { short: "a heroic low angle from the height of the surface, with a level camera and parallel verticals", cues: "This is NOT an eye-level view and NOT a tilted worm's-eye view. The camera is placed low, at about the height of the surface the bottle stands on, and is kept perfectly level (not tilted up); the framing is shifted upward as with a shift lens. Because of this, all vertical lines of the bottle stay strictly vertical and parallel: no converging lines, no keystone distortion, the bottle does not taper toward the top. The bottle rises from the lower part of the frame and looks monumental because we see it from the level of its base; the surface it stands on is seen almost edge-on, as a thin band or its front edge at the bottom of the frame; behind the bottle there is mostly background (wall or sky) seen from a low point. The label faces the camera straight on and is not foreshortened." },
@@ -1907,7 +1939,7 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
           ? flatOrientation(E.rot, E.flatFree ? capWord(E.flatFree.a) : fa < fb ? "top" : "left")
           : T.rot[E.rot]]);
 
-      let camT = (fromRef("lens") ? `Match the focal length, perspective and depth of field of ${refRange}.` : `${T.lens[E.lens]} ${cap(top ? T.dof[E.dof].replace("background", "the surface around the bottle") : T.dof[E.dof])}.`);
+      let camT = (fromRef("lens") ? `Match the optics of ${refRange}: field of view, perspective distortion, depth of field and bokeh, and camera distance. Keep the camera height and angle described in VIEWPOINT.` : `${T.lens[E.lens]} ${cap(top ? T.dof[E.dof].replace("background", "the surface around the bottle") : T.dof[E.dof])}.`);
       if (E.dutch) camT += " Slight Dutch tilt of the camera (about 5–8°) for dynamism.";
       sec.push(["CAMERA", camT]);
 
@@ -1925,10 +1957,10 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
           sec.push(["SCENE", `Professional studio packshot. Seamless backdrop in ${colorName(S.bg)} (${S.bg}). The bottle ${verb} ${T.surface[E.surface]}.${E.angle === "steep" ? " From this high angle the frame shows mostly the tabletop, with little of the backdrop." : ""} ${cap(T.shadow[E.shadow])}.`]);
         }
       } else {
-        let sc = sceneText ? `Setting: ${sceneText}` : "Setting: a clean, premium, atmospheric environment that suits the product.";
+        let sc = sceneText ? `Setting: ${sceneText}` : fromRef("env") ? `Setting: the environment of ${refRange}.` : "Setting: a clean, premium, atmospheric environment that suits the product.";
         if (top) sc += "\nThe camera looks straight down, so show only the surface the bottle is on, rendered in the spirit of this setting.";
         const uses = S.refUse.filter(k => T.use[k]);
-        if (refRange && uses.length) sc += `\nFrom ${refRange} take only ${listJoin(uses.map(k => T.use[k]))}.`;
+        if (refRange && uses.length) sc += `\nFrom ${refRange} take only:\n` + uses.map(k => "- " + T.use[k]).join("\n");
         if (refRange && fromRef("props")) sc += `\nRecreate the props and objects arranged around the product in ${refRange} (their type, placement and styling) around the bottle.`;
         if (refRange && (uses.length || fromRef("props"))) sc += fromRef("props") ? " Do not copy any bottles, products, logos or text from the references." : " Do not copy any bottles, products, logos, text or loose objects from them.";
         sc += "\nThe bottle must sit naturally in the scene: correct scale, perspective, contact shadow and reflections matching the environment light.";
@@ -1971,9 +2003,7 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
       sec.push(["FINAL CHECK", fc]);
     }
 
-    sec.push(["STYLE", fromRef("style")
-      ? `Match the photographic style and color grading of ${refRange}, while keeping true-to-life glass refraction, accurate liquid color and a natural photographic look, no CGI or illustration feel.`
-      : "Premium product advertising photography, true-to-life glass refraction and reflections, accurate liquid color, rich detail, natural photographic look, no CGI or illustration feel."]);
+    sec.push(["STYLE", "Premium product advertising photography, true-to-life glass refraction and reflections, accurate liquid color, rich detail, natural photographic look, no CGI or illustration feel."]);
     return sec;
   }
   const promptText = () => buildPrompt().map(([h, b]) => h ? `${h}:\n${b}` : b).join("\n\n");
@@ -2100,7 +2130,7 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
     $("lensRef").hidden = ex || !fromRef("lens");
 
     const dofRu = { shallow: "f/2", medium: "f/5.6", deep: "f/11" }[E.dof];
-    $("camSum").textContent = (fromRef("lens") ? "объектив из референса" : `${E.lens} мм · ${dofRu}`) + (E.dutch ? " · завал горизонта" : "");
+    $("camSum").textContent = (fromRef("lens") ? "оптика из референса" : `${E.lens} мм · ${dofRu}`) + (E.dutch ? " · завал горизонта" : "");
 
     // 3D layout sketch option
     $("scheme").disabled = !V3 || ex;
