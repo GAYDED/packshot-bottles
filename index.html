@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>Packshot Studio</title>
+<script>
+  // Yandex Metrika: visits and key actions, only on the public site
+  if (location.hostname === "gayded.github.io") {
+    (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};m[i].l=1*new Date();
+    for (var j = 0; j < document.scripts.length; j++) { if (document.scripts[j].src === r) { return; } }
+    k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})
+    (window, document, "script", "https://mc.yandex.ru/metrika/tag.js?id=114826523", "ym");
+    ym(114826523, "init", { ssr: true, webvisor: true, clickmap: true, accurateTrackBounce: true, trackLinks: true });
+  }
+</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -307,7 +317,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     <section class="step" id="stepPresets">
       <div class="step-head"><h2>Пресеты</h2><span class="note" id="presetWhere"></span></div>
       <p class="hint" id="presetEmpty">Сохраните текущие настройки кадра под именем, например «Наш студийный стандарт», и применяйте их одной кнопкой. Фото бутылки и референсы в пресет не входят.</p>
-      <div class="preset-row" id="presetRow"></div>
+      <div class="ym-hide-content preset-row" id="presetRow"></div>
       <div class="save-row" id="presetForm" hidden>
         <input type="text" id="presetName" placeholder="Название пресета" aria-label="Название пресета">
         <button class="btn small primary" id="presetSave">Сохранить</button>
@@ -322,7 +332,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
         <div class="upload-col">
           <label class="drop" id="bottleDrop">
             <input type="file" id="bottleInput" accept="image/png,image/jpeg,image/webp">
-            <div class="thumb" id="bottleThumb"><img alt=""><button type="button" class="xbtn" id="clearBottle" aria-label="Убрать фото бутылки" hidden>×</button></div>
+            <div class="ym-hide-content thumb" id="bottleThumb"><img alt=""><button type="button" class="xbtn" id="clearBottle" aria-label="Убрать фото бутылки" hidden>×</button></div>
             <div class="txt"><b id="bottleName">Пример: условная бутылка</b><span id="bottleSub"></span></div>
           </label>
           <div class="status" id="bottleStatus" hidden></div>
@@ -504,7 +514,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
           <input type="file" id="refInput" accept="image/*" multiple>
           <div class="txt"><b>Добавить референсы</b><span>Нажмите, перетащите или наведите сюда и нажмите <kbd>Ctrl</kbd>+<kbd>V</kbd>. До 8 изображений.</span></div>
         </label>
-        <div class="refs" id="refList"></div>
+        <div class="ym-hide-content refs" id="refList"></div>
         <div id="refUseBox" class="field" hidden>
           <span class="label" style="margin-top:6px">Что взять из референсов</span>
           <div class="ref-use lockable" id="refUseChips">
@@ -564,7 +574,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
           <div class="upload-col">
             <label class="drop" id="glassDrop">
               <input type="file" id="glassInput" accept="image/png,image/jpeg,image/webp">
-              <div class="thumb" id="glassThumb"><img alt="" hidden><button type="button" class="xbtn" id="clearGlass" aria-label="Убрать фото бокала" hidden>×</button></div>
+              <div class="ym-hide-content thumb" id="glassThumb"><img alt="" hidden><button type="button" class="xbtn" id="clearGlass" aria-label="Убрать фото бокала" hidden>×</button></div>
               <div class="txt"><b id="glassName">Фото бокала (необязательно)</b><span>Нажмите, перетащите или наведите сюда и нажмите <kbd>Ctrl</kbd>+<kbd>V</kbd>. Без фото модель подберёт бокал сама.</span></div>
             </label>
             <div class="lib-actions">
@@ -627,7 +637,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
 
     <div class="panel">
       <div class="panel-head"><h3>Промт</h3><span class="meta" id="promptMeta"></span></div>
-      <pre class="prompt" id="prompt"></pre>
+      <pre class="ym-hide-content prompt" id="prompt"></pre>
       <div class="actions">
         <button class="btn primary" id="copyBtn">Скопировать промт</button>
         <button class="btn" id="resetBtn">Сбросить настройки</button>
@@ -639,12 +649,12 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
 
     <details class="panel hist-panel">
       <summary class="panel-head"><h3>История промтов</h3><span class="meta" id="histMeta"></span></summary>
-      <ul class="hist" id="histList"></ul>
+      <ul class="ym-hide-content hist" id="histList"></ul>
     </details>
 
     <div class="panel">
       <div class="panel-head"><h3>Загрузите в Nano Banana</h3></div>
-      <ul class="handoff" id="handoff"></ul>
+      <ul class="ym-hide-content handoff" id="handoff"></ul>
     </div>
   </aside>
 </main>
@@ -656,11 +666,11 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       <button role="tab" data-kind="bottle">Бутылки</button>
       <button role="tab" data-kind="glass">Бокалы</button>
     </div>
-    <div id="libBody"></div>
+    <div id="libBody" class="ym-hide-content"></div>
   </div>
 </div>
 
-<div class="overlay" id="imgOverlay" hidden>
+<div class="ym-hide-content overlay" id="imgOverlay" hidden>
   <div class="modal viewer" role="dialog" aria-modal="true" aria-labelledby="imgTitle">
     <div class="modal-head"><h3 id="imgTitle"></h3><button class="btn small" id="closeImg">Закрыть</button></div>
     <div class="viewer-img"><img id="imgFull" alt=""></div>
@@ -1191,7 +1201,11 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
     if (error) throw error;
     return data.signedUrl;
   }
+  // key actions for Metrika goals (no-op where the counter is not loaded)
+  const track = (goal, params) => { try { if (typeof window.ym === "function") window.ym(114826523, "reachGoal", goal, params); } catch (e) {} };
+
   async function sbSignIn() {
+    track("login_google");
     const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
     if (error) toast("Не удалось начать вход через Google");
   }
@@ -1309,6 +1323,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       const r = await saveToLibrary("bottle", name, bottle, meta.h, meta.d);
       bottle.libId = r.id; bottle.assetId = r.assetId; if (r.localBlob) bottle.localBlob = r.localBlob;
       $("saveRow").hidden = true;
+      track("save_bottle");
       toast(r.assetId || !signedIn ? "Бутылка сохранена в библиотеку" : "Сохранено: размеры и превью. Оригинал храните у себя");
     } catch (e) { showStatus("warn", saveErrorText(e)); }
     btn.disabled = false; btn.textContent = "Сохранить"; render(false);
@@ -1329,6 +1344,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
       const r = await saveToLibrary("glass", name, glassImg, S.glassH, S.glassD);
       glassImg.libId = r.id; glassImg.assetId = r.assetId; if (r.localBlob) glassImg.localBlob = r.localBlob;
       $("glassSaveRow").hidden = true;
+      track("save_glass");
       toast("Бокал сохранён в библиотеку");
     } catch (e) { toast(saveErrorText(e)); }
     btn.disabled = false; btn.textContent = "Сохранить"; render(false);
@@ -1718,6 +1734,7 @@ details.fine-tune .ft-body { display: flex; flex-direction: column; gap: 14px; m
   }
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-scheme]"); if (!b || !V3) return;
+    track("scheme_3d", { action: b.dataset.scheme });
     if (b.dataset.scheme === "copy") {
       try {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": schemeBlob() })]);
@@ -2147,6 +2164,8 @@ ${img1} only shows what the product looks like. Do not copy its frontal camera a
   $("copyBtn").addEventListener("click", () => {
     const txt = promptText();
     pushHistory(txt);
+    const E = eff();
+    track("copy_prompt", { angle: E.angle, format: S.format, scene: exactOn() ? "exact" : S.scene, free_layout: !!E.flatFree, glass: S.props.includes("glass"), signed_in: !!signedIn });
     const fallback = () => { const r = document.createRange(); r.selectNodeContents($("prompt")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Текст выделен, нажмите Ctrl+C"); };
     try { navigator.clipboard.writeText(txt).then(() => toast("Промт скопирован"), fallback); } catch (e) { fallback(); }
   });
